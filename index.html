@@ -1,1 +1,185 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BioChain Shield - ZEROHOUR Hackathon</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #090d16; color: #f1f5f9; margin: 0; padding: 14px; }
+    .container { max-width: 620px; margin: auto; }
+    h1 { color: #38bdf8; text-align: center; font-size: 22px; margin-bottom: 4px; }
+    .subtitle { text-align: center; color: #94a3b8; font-size: 12px; margin-bottom: 16px; }
+    .card { background: #131c31; border: 1px solid #263554; border-radius: 10px; padding: 15px; margin-bottom: 15px; }
+    h2 { font-size: 15px; color: #34d399; margin-top: 0; border-bottom: 1px solid #263554; padding-bottom: 6px; }
+    input, select, button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 6px; border: 1px solid #3b4f7a; box-sizing: border-box; font-size: 14px; }
+    input, select { background: #090d16; color: white; }
+    button { background: #0284c7; color: white; font-weight: bold; border: none; cursor: pointer; }
+    .bio-btn { background: #059669; }
+    .clear-btn { background: #475569; font-size: 12px; padding: 6px; margin-top: 10px; }
+    .crisis-box { border: 1px dashed #f59e0b; background: #1c1917; }
+    .crisis-box h2 { color: #fbbf24; border-color: #44403c; }
+    .toggle-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin: 8px 0; }
+    .toggle-row input { width: auto; transform: scale(1.2); }
+    .hidden { display: none; }
+    .badge { padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+    .LOW { background: #065f46; color: #6ee7b7; }
+    .MEDIUM { background: #92400e; color: #fcd34d; }
+    .HIGH { background: #991b1b; color: #fca5a5; }
+    .log-item { background: #090d16; padding: 10px; border-left: 4px solid #38bdf8; margin-bottom: 8px; font-size: 12px; word-break: break-all; }
+    .hash { color: #fbbf24; font-family: monospace; font-size: 10px; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>🛡️ BIOCHAIN SHIELD</h1>
+  <div class="subtitle">Risk-Adaptive Biometric Auth & Blockchain Audit System</div>
+
+  <!-- MODULE 1 & 2: AUTHENTICATION -->
+  <div class="card">
+    <h2>1. Biometric / Passkey Login</h2>
+    <input type="text" id="username" placeholder="Enter Username" value="karthiga">
+    <select id="deviceContext">
+      <option value="known">Known Device & Normal Time (Low Risk)</option>
+      <option value="new_device">New / Unfamiliar Device (Medium Risk)</option>
+      <option value="odd_time">Unusual Login Time + Location (Medium Risk)</option>
+      <option value="brute_force">3+ Failed Attempts Attack (High Risk)</option>
+    </select>
+    <button class="bio-btn" onclick="handleLogin()">👆 Verify Device Biometric / Passkey</button>
+    <p id="statusMsg" style="font-size:13px; text-align:center; margin-bottom:0;"></p>
+  </div>
+
+  <!-- MODULE 3: ADAPTIVE MFA -->
+  <div class="card hidden" id="otpCard">
+    <h2>2. Adaptive MFA Challenge</h2>
+    <p style="font-size:12px; color:#fcd34d;">Verification Code: <strong id="demoOtp" style="color:#38bdf8; font-size:15px;"></strong></p>
+    <input type="text" id="otpInput" placeholder="Enter Code Above">
+    <button onclick="verifyMfa()">Verify & Complete Login</button>
+  </div>
+
+  <!-- ROUND 1 HACKATHON CRISIS ADAPTATION PANEL -->
+  <div class="card crisis-box">
+    <h2>⚡ Live Crisis Adaptation Controls (Round 1)</h2>
+    <div class="toggle-row">
+      <span>Crisis 1: OTP Server Outage (Offline Backup Key)</span>
+      <input type="checkbox" id="otpDownToggle">
+    </div>
+    <div class="toggle-row">
+      <span>Crisis 2: Active Cyber Attack (+30 Zero-Trust Risk)</span>
+      <input type="checkbox" id="zeroTrustToggle">
+    </div>
+  </div>
+
+  <!-- MODULE 4 & 5: BLOCKCHAIN AUDIT DASHBOARD -->
+  <div class="card">
+    <h2>3. Chained Blockchain Audit Ledger</h2>
+    <div id="auditLogs"></div>
+    <button class="clear-btn" onclick="clearLogs()">Reset Demo Ledger</button>
+  </div>
+</div>
+
+<script>
+  let ledger = JSON.parse(localStorage.getItem('biochain_ledger')) || [];
+  let pendingAuth = null;
+
+  async function sha256(message) {
+    const msgBuffer = new TextEncoder().encode(message);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return '0x' + hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function evaluateRisk(context) {
+    let score = 15;
+    if (context === 'new_device') score = 55;
+    if (context === 'odd_time') score = 68;
+    if (context === 'brute_force') score = 95;
+
+    if (document.getElementById('zeroTrustToggle').checked && score < 80) {
+      score += 30;
+    }
+
+    let level = 'LOW';
+    if (score >= 80) level = 'HIGH';
+    else if (score >= 45) level = 'MEDIUM';
+    return { score, level };
+  }
+
+  async function handleLogin() {
+    const username = document.getElementById('username').value || 'karthiga';
+    const context = document.getElementById('deviceContext').value;
+    const status = document.getElementById('statusMsg');
+    const risk = evaluateRisk(context);
+    const timestamp = new Date().toLocaleTimeString('en-IN');
+
+    if (risk.level === 'LOW') {
+      document.getElementById('otpCard').classList.add('hidden');
+      status.innerText = '✅ Biometric Verified! Low Risk - Access Granted.';
+      await addBlock(username, timestamp, risk, 'ACCESS GRANTED');
+    } 
+    else if (risk.level === 'MEDIUM') {
+      const otpDown = document.getElementById('otpDownToggle').checked;
+      const code = otpDown ? 'SEC-' + Math.floor(100 + Math.random() * 900) : Math.floor(1000 + Math.random() * 9000).toString();
+      pendingAuth = { username, risk, code };
+      document.getElementById('demoOtp').innerText = code;
+      document.getElementById('otpCard').classList.remove('hidden');
+      status.innerText = otpDown 
+        ? '⚠️ OTP Server Down! Switched to Offline Cryptographic Key.' 
+        : '⚠️ Medium Risk Detected! Adaptive MFA Required.';
+    } 
+    else {
+      document.getElementById('otpCard').classList.add('hidden');
+      status.innerText = '🚫 HIGH RISK! Access Blocked & Logged on Chain.';
+      await addBlock(username, timestamp, risk, 'BLOCKED (THREAT)');
+    }
+  }
+
+  async function verifyMfa() {
+    const entered = document.getElementById('otpInput').value.trim();
+    if (pendingAuth && entered === pendingAuth.code) {
+      const timestamp = new Date().toLocaleTimeString('en-IN');
+      document.getElementById('otpCard').classList.add('hidden');
+      document.getElementById('otpInput').value = '';
+      document.getElementById('statusMsg').innerText = '✅ MFA Verified! Access Granted & Audited.';
+      await addBlock(pendingAuth.username, timestamp, pendingAuth.risk, 'GRANTED VIA MFA');
+      pendingAuth = null;
+    } else {
+      alert('Invalid Verification Code!');
+    }
+  }
+
+  async function addBlock(username, timestamp, risk, decision) {
+    const prevHash = ledger.length > 0 ? ledger[0].hash : '0x0000GENESIS_BLOCK';
+    const hash = await sha256(`${prevHash}-${username}-${risk.score}-${decision}-${timestamp}`);
+    ledger.unshift({ username, timestamp, risk, decision, prevHash, hash });
+    localStorage.setItem('biochain_ledger', JSON.stringify(ledger));
+    renderLogs();
+  }
+
+  function renderLogs() {
+    const container = document.getElementById('auditLogs');
+    if (ledger.length === 0) {
+      container.innerHTML = '<p style="font-size:12px; color:#64748b;">No login events recorded yet.</p>';
+      return;
+    }
+    container.innerHTML = ledger.map(item => `
+      <div class="log-item">
+        <strong>User:</strong> ${item.username} | <strong>Time:</strong> ${item.timestamp}<br>
+        <strong>Risk:</strong> ${item.risk.score}/100 <span class="badge ${item.risk.level}">${item.risk.level}</span> | <strong>Status:</strong> ${item.decision}<br>
+        <strong>Prev Hash:</strong> <span class="hash">${item.prevHash.slice(0, 18)}...</span><br>
+        <strong>Block Hash:</strong> <span class="hash">${item.hash}</span>
+      </div>
+    `).join('');
+  }
+
+  function clearLogs() {
+    localStorage.removeItem('biochain_ledger');
+    ledger = [];
+    renderLogs();
+  }
+
+  renderLogs();
+</script>
+</body>
+</html>
