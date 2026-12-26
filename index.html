@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BioChain Shield Demo</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #f8fafc; margin: 0; padding: 16px; }
+    .wrap { max-width: 680px; margin: auto; }
+    h1 { color: #38bdf8; margin-bottom: 4px; font-size: 24px; }
+    .sub { color: #94a3b8; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    h3 { margin-top: 0; color: #e2e8f0; font-size: 16px; border-bottom: 1px solid #334155; padding-bottom: 8px; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin-top: 8px; }
+    input, select, button { width: 100%; padding: 10px; margin-top: 4px; border-radius: 6px; border: 1px solid #475569; box-sizing: border-box; font-size: 14px; }
+    input, select { background: #0f172a; color: white; }
+    button { background: #2563eb; color: white; font-weight: 600; border: none; cursor: pointer; margin-top: 10px; }
+    .btn-red { background: #dc2626; }
+    .btn-gray { background: #475569; }
+    .btn-amber { background: #d97706; }
+    .btn-green { background: #059669; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-bottom: 12px; }
+    .stat-box { background: #0f172a; padding: 10px 4px; border-radius: 8px; border: 1px solid #334155; }
+    .stat-box strong { display: block; font-size: 18px; color: #38bdf8; }
+    .stat-box span { font-size: 11px; color: #94a3b8; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; }
+    th, td { border: 1px solid #334155; padding: 6px; text-align: left; word-break: break-all; }
+    th { background: #0f172a; color: #94a3b8; }
+    .tampered { background: #450a0a !important; color: #fca5a5; }
+    .hidden { display: none; }
+    .msg { font-size: 13px; margin-top: 10px; padding: 8px; border-radius: 6px; background: #0f172a; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BioChain Shield</h1>
+  <div class="sub">Risk-adaptive login + tamper-evident audit. Default demo: <strong>student</strong> / <strong>pass123</strong> (or Register below)</div>
+
+  <div class="card">
+    <h3>1. Login / Register</h3>
+    <input type="text" id="user" placeholder="Enter Username (e.g., student)">
+    <input type="password" id="pass" placeholder="Enter Password (e.g., pass123)">
+    <label>Device</label>
+    <select id="device">
+      <option value="known">Known device</option>
+      <option value="new">New device</option>
+    </select>
+    <label>Time of login</label>
+    <select id="time">
+      <option value="day">Daytime</option>
+      <option value="night">Night (12am-5am)</option>
+    </select>
+    <label>Location</label>
+    <select id="loc">
+      <option value="Chennai">Chennai</option>
+      <option value="Delhi">Delhi</option>
+      <option value="Dharmapuri">Dharmapuri</option>
+    </select>
+    <button onclick="attemptLogin()">Login</button>
+    <button class="btn-green" onclick="registerUser()">Register New User & Password</button>
+
+    <div id="otpBox" class="hidden" style="margin-top:10px; border-top:1px dashed #475569; padding-top:8px;">
+      <label style="color:#fbbf24;">Adaptive MFA Triggered! Enter Demo OTP (<span id="otpCode"></span>):</label>
+      <input type="text" id="otpInput" placeholder="Enter 4-digit OTP">
+      <button class="btn-green" onclick="confirmOtp()">Verify OTP</button>
+    </div>
+    <div id="loginMsg" class="msg hidden"></div>
+
+    <h3 style="margin-top:18px;">Attack simulator</h3>
+    <button class="btn-red" onclick="simBruteForce()">Simulate brute force (4 wrong passwords)</button>
+    <button class="btn-gray" onclick="simNightNew()">Simulate new device at night</button>
+    <button class="btn-gray" onclick="simTravel()">Simulate impossible travel</button>
+  </div>
+
+  <div class="card">
+    <h3>2. Security dashboard</h3>
+    <div class="stats">
+      <div class="stat-box"><strong id="cAllowed">0</strong><span>Allowed</span></div>
+      <div class="stat-box"><strong id="cOtp">0</strong><span>OTP asked</span></div>
+      <div class="stat-box"><strong id="cBlocked">0</strong><span>Blocked</span></div>
+      <div class="stat-box"><strong id="cFailed">0</strong><span>Failed</span></div>
+    </div>
+    <button class="btn-green" onclick="verifyAudit()">Verify audit log</button>
+    <button class="btn-amber" onclick="tamperRecord()">Tamper with a record (attacker)</button>
+    <button class="btn-gray" onclick="resetDemo()">Reset demo</button>
+    <div id="auditMsg" class="msg hidden"></div>
+
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr><th>User</th><th>Risk</th><th>Result</th><th>Why</th><th>Hash</th></tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+var usersDB = JSON.parse(localStorage.getItem('biochain_users')) || { 'student': 'pass123' };
+var logs = [];
+var stats = { allowed: 0, otp: 0, blocked: 0, failed: 0 };
+var lastLoc = 'Chennai';
+var currentOtp = '';
+var pendingEntry = null;
+
+async function sha256(str) {
+  var buf = new TextEncoder().encode(str);
+  var hash = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(hash)).map(function(b) { return b.toString(16).padStart(2, '0'); }).join('').slice(0, 16);
+}
+
+function showMsg(id, text, color) {
+  var el = document.getElementById(id);
+  el.innerText = text;
+  el.style.color = color || '#38bdf8';
+  el.classList.remove('hidden');
+}
+
+function registerUser() {
+  var u = document.getElementById('user').value.trim();
+  var p = document.getElementById('pass').value.trim();
+  if (!u || !p) { alert('Enter both Username and a new Password to register!'); return; }
+  usersDB[u] = p;
+  localStorage.setItem('biochain_users', JSON.stringify(usersDB));
+  showMsg('loginMsg', 'User "' + u + '" registered successfully! Now click Login.', '#34d399');
+}
+
+async function addLog(user, risk, result, why) {
+  var prev = logs.length > 0 ? logs[logs.length - 1].hash : 'GENESIS';
+  var raw = prev + '|' + user + '|' + risk + '|' + result + '|' + why;
+  var hash = await sha256(raw);
+  logs.push({ user: user, risk: risk, result: result, why: why, prev: prev, hash: hash, tampered: false });
+  render();
+}
+
+async function attemptLogin() {
+  var u = document.getElementById('user').value.trim();
+  var p = document.getElementById('pass').value.trim();
+  var dev = document.getElementById('device').value;
+  var tm = document.getElementById('time').value;
+  var loc = document.getElementById('loc').value;
+  document.getElementById('otpBox').classList.add('hidden');
+
+  if (!u || usersDB[u] !== p) {
+    stats.failed++;
+    showMsg('loginMsg', 'Invalid credentials! Failed attempt logged.', '#f87171');
+    await addLog(u || 'unknown', 'HIGH (85)', 'Failed', 'Wrong password');
+    return;
+  }
+
+  var score = 10;
+  var reasons = [];
+  if (dev === 'new') { score += 40; reasons.push('New device'); }
+  if (tm === 'night') { score += 30; reasons.push('Night login'); }
+  if (loc !== lastLoc && loc === 'Delhi' && lastLoc === 'Chennai') { score += 75; reasons.push('Impossible travel (Chennai->Delhi)'); }
+
+  if (score >= 80) {
+    stats.blocked++;
+    showMsg('loginMsg', 'Blocked! High risk anomaly detected.', '#f87171');
+    await addLog(u, 'HIGH (' + score + ')', 'Blocked', reasons.join(', '));
+  } else if (score >= 40) {
+    stats.otp++;
+    currentOtp = Math.floor(1000 + Math.random() * 9000).toString();
+    document.getElementById('otpCode').innerText = currentOtp;
+    document.getElementById('otpBox').classList.remove('hidden');
+    pendingEntry = { user: u, risk: 'MEDIUM (' + score + ')', why: reasons.join(', '), loc: loc };
+    showMsg('loginMsg', 'Medium risk: Adaptive OTP required.', '#fbbf24');
+  } else {
+    stats.allowed++;
+    lastLoc = loc;
+    showMsg('loginMsg', 'Login Allowed! Low risk verified.', '#34d399');
+    await addLog(u, 'LOW (' + score + ')', 'Allowed', reasons.length ? reasons.join(', ') : 'Normal context');
+  }
+}
+
+async function confirmOtp() {
+  var val = document.getElementById('otpInput').value.trim();
+  if (val === currentOtp && pendingEntry) {
+    stats.allowed++;
+    lastLoc = pendingEntry.loc;
+    document.getElementById('otpBox').classList.add('hidden');
+    document.getElementById('otpInput').value = '';
+    showMsg('loginMsg', 'OTP Verified! Access Allowed.', '#34d399');
+    await addLog(pendingEntry.user, pendingEntry.risk, 'Allowed (MFA)', pendingEntry.why);
+    pendingEntry = null;
+  } else {
+    alert('Wrong OTP!');
+  }
+}
+
+async function simBruteForce() {
+  for (var i = 1; i <= 4; i++) {
+    stats.failed++;
+    await addLog('student', 'HIGH (90)', 'Failed', 'Brute-force attempt #' + i);
+  }
+  stats.blocked++;
+  showMsg('loginMsg', 'Brute Force Attack Blocked after 4 wrong passwords!', '#f87171');
+  await addLog('student', 'HIGH (98)', 'Blocked', 'Brute-force lockout');
+}
+
+async function simNightNew() {
+  document.getElementById('user').value = 'student';
+  document.getElementById('pass').value = 'pass123';
+  document.getElementById('device').value = 'new';
+  document.getElementById('time').value = 'night';
+  await attemptLogin();
+}
+
+async function simTravel() {
+  document.getElementById('user').value = 'student';
+  document.getElementById('pass').value = 'pass123';
+  lastLoc = 'Chennai';
+  document.getElementById('loc').value = 'Delhi';
+  await attemptLogin();
+}
+
+function tamperRecord() {
+  if (logs.length === 0) { alert('Login first to create a record!'); return; }
+  logs[0].result = 'Allowed (HACKED)';
+  logs[0].tampered = true;
+  showMsg('auditMsg', 'Attacker modified Record #1 in database! Click "Verify audit log" to test.', '#fbbf24');
+  render();
+}
+
+async function verifyAudit() {
+  if (logs.length === 0) { alert('No records to verify.'); return; }
+  var broken = false;
+  
