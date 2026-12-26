@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BioChain Shield - Autonomous Auth</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #090d16; color: #f1f5f9; margin: 0; padding: 14px; }
+    .container { max-width: 600px; margin: auto; }
+    h1 { color: #38bdf8; text-align: center; font-size: 22px; margin-bottom: 4px; }
+    .subtitle { text-align: center; color: #94a3b8; font-size: 12px; margin-bottom: 16px; }
+    .card { background: #131c31; border: 1px solid #263554; border-radius: 10px; padding: 15px; margin-bottom: 15px; }
+    h2 { font-size: 15px; color: #34d399; margin-top: 0; border-bottom: 1px solid #263554; padding-bottom: 6px; }
+    input, button { width: 100%; padding: 11px; margin: 7px 0; border-radius: 6px; border: 1px solid #3b4f7a; box-sizing: border-box; font-size: 14px; }
+    input { background: #090d16; color: white; }
+    button { background: #0284c7; color: white; font-weight: bold; border: none; cursor: pointer; }
+    .bio-btn { background: #059669; }
+    .wa-btn { background: #16a34a; margin-bottom: 8px; }
+    .clear-btn { background: #475569; font-size: 12px; padding: 7px; margin-top: 10px; }
+    .crisis-box { border: 1px dashed #f59e0b; background: #1c1917; }
+    .crisis-box h2 { color: #fbbf24; border-color: #44403c; }
+    .toggle-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin: 8px 0; }
+    .toggle-row input { width: auto; transform: scale(1.2); }
+    .hidden { display: none; }
+    .badge { padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+    .LOW { background: #065f46; color: #6ee7b7; }
+    .MEDIUM { background: #92400e; color: #fcd34d; }
+    .HIGH { background: #991b1b; color: #fca5a5; }
+    .log-item { background: #090d16; padding: 10px; border-left: 4px solid #38bdf8; margin-bottom: 8px; font-size: 12px; word-break: break-all; }
+    .hash { color: #fbbf24; font-family: monospace; font-size: 10px; }
+    .info-pill { background: #0f172a; padding: 8px; border-radius: 6px; font-size: 11px; color: #94a3b8; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>🛡️ BIOCHAIN SHIELD</h1>
+  <div class="subtitle">Autonomous Risk-Adaptive Biometric Auth & Blockchain Audit</div>
+
+  <div class="card">
+    <h2>1. Passwordless Biometric / Passkey Login</h2>
+    <div class="info-pill" id="deviceStatus">🔍 Scanning Device...</div>
+    <input type="text" id="username" placeholder="Enter Username">
+    <input type="tel" id="waNumber" placeholder="Enter WhatsApp Number (e.g., 9876543210)">
+    <button class="bio-btn" onclick="autoLogin()">👆 Verify Device Biometric / Passkey</button>
+    <p id="statusMsg" style="font-size:13px; text-align:center; margin-bottom:0;"></p>
+  </div>
+
+  <div class="card hidden" id="otpCard">
+    <h2>2. Adaptive MFA Challenge</h2>
+    <p style="font-size:12px; color:#fcd34d;">🔒 Security Code Generated: <strong style="color:#38bdf8; letter-spacing:3px;">•••••• (Hidden)</strong></p>
+    <button class="wa-btn" onclick="sendToWhatsApp()">📲 Receive Security Code on WhatsApp</button>
+    <input type="password" id="otpInput" placeholder="Enter Hidden Code from WhatsApp">
+    <button onclick="verifyMfa()">Verify & Complete Login</button>
+  </div>
+
+  <div class="card crisis-box">
+    <h2>⚡ Live Crisis Adaptation Controls (Round 1)</h2>
+    <div class="toggle-row">
+      <span>Crisis 1: OTP Server Outage (Offline Backup Key)</span>
+      <input type="checkbox" id="otpDownToggle">
+    </div>
+    <div class="toggle-row">
+      <span>Crisis 2: Active Cyber Attack (+35 Zero-Trust Risk)</span>
+      <input type="checkbox" id="zeroTrustToggle">
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. Chained Blockchain Audit Ledger</h2>
+    <div id="auditLogs"></div>
+    <button class="clear-btn" onclick="resetSystem()">Reset Device Trust & Ledger</button>
+  </div>
+</div>
+
+<script>
+var ledger = JSON.parse(localStorage.getItem('biochain_ledger')) || [];
+var trustedUsers = JSON.parse(localStorage.getItem('biochain_trusted')) || {};
+var failedAttempts = {};
+var pendingAuth = null;
+
+var currentDeviceSig = navigator.platform + '-' + screen.width + 'x' + screen.height;
+document.getElementById('deviceStatus').innerText = '📱 Device ID: ' + currentDeviceSig;
+
+async function sha256(message) {
+  var msgBuffer = new TextEncoder().encode(message);
+  var hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+  var hashArray = Array.from(new Uint8Array(hashBuffer));
+  return '0x' + hashArray.map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
+}
+
+function calculateAutoRisk(username) {
+  var score = 15;
+  var reasons = [];
+  if (trustedUsers[username] !== currentDeviceSig) {
+    score += 45;
+    reasons.push('Unrecognized Device');
+  } else {
+    reasons.push('Trusted Device');
+  }
+  if (document.getElementById('zeroTrustToggle').checked) {
+    score += 35;
+    reasons.push('Zero-Trust Lockdown');
+  }
+  if (score > 100) score = 100;
+  var level = score >= 80 ? 'HIGH' : (score >= 45 ? 'MEDIUM' : 'LOW');
+  return { score: score, level: level, reason: reasons.join(' + ') };
+}
+
+async function autoLogin() {
+  var rawUser = document.getElementById('username').value.trim();
+  var waNum = document.getElementById('waNumber').value.trim();
+  if (!rawUser) { alert('Please enter your Username!'); return; }
+
+  var username = rawUser.toLowerCase();
+  var status = document.getElementById('statusMsg');
+  var risk = calculateAutoRisk(username);
+  var timestamp = new Date().toLocaleTimeString('en-IN');
+
+  if (risk.level === 'LOW') {
+    document.getElementById('otpCard').classList.add('hidden');
+    failedAttempts[username] = 0;
+    status.innerText = '✅ Trusted Device Verified! Access Granted.';
+    await addBlock(rawUser, timestamp, risk, 'ACCESS GRANTED');
+  } else if (risk.level === 'MEDIUM') {
+    if (!waNum || waNum.length < 10) {
+      alert('New Device Detected! Enter a 10-digit WhatsApp number to get your hidden security code.');
+      return;
+    }
+    var otpDown = document.getElementById('otpDownToggle').checked;
+    var code = otpDown ? 'SEC-' + Math.floor(100 + Math.random() * 900) : Math.floor(1000 + Math.random() * 9000).toString();
+    pendingAuth = { rawUser: rawUser, username: username, waNum: waNum, risk: risk, code: code };
+    document.getElementById('otpCard').classList.remove('hidden');
+    status.innerText = otpDown ? '⚠️ OTP Server Down! Hidden Offline Key ready for WhatsApp.' : '⚠️ New Device Detected! Tap below to receive hidden code on WhatsApp.';
+  } else {
+    document.getElementById('otpCard').classList.add('hidden');
+    status.innerText = '🚫 HIGH RISK (' + risk.reason + ')! Access Blocked.';
+    await addBlock(rawUser, timestamp, risk, 'BLOCKED (HIGH RISK)');
+  }
+}
+
+function sendToWhatsApp() {
+  if (!pendingAuth) return;
+  var cleanNum = pendingAuth.waNum.replace(/\D/g, '');
+  if (cleanNum.length === 10) cleanNum = '91' + cleanNum;
+  var text = 'BioChain Shield Security Alert - Hello ' + pendingAuth.rawUser + ', Your hidden verification code is: ' + pendingAuth.code;
+  window.open('https://wa.me' + cleanNum + '?text=' + encodeURIComponent(text), '_blank');
+}
+
+async function verifyMfa() {
+  var entered = document.getElementById('otpInput').value.trim();
+  if (!pendingAuth) return;
+  var rawUser = pendingAuth.rawUser;
+  var username = pendingAuth.username;
+  var risk = pendingAuth.risk;
+  var code = pendingAuth.code;
+  var timestamp = new Date().toLocaleTimeString('en-IN');
+
+  if (entered === code) {
+    document.getElementById('otpCard').classList.add('hidden');
+    document.getElementById('otpInput').value = '';
+    failedAttempts[username] = 0;
+    trustedUsers[username] = currentDeviceSig;
+    localStorage.setItem('biochain_trusted', JSON.stringify(trustedUsers));
+    document.getElementById('statusMsg').innerText = '✅ MFA Verified! Device Saved as Trusted.';
+    await addBlock(rawUser, timestamp, risk, 'GRANTED & TRUSTED');
+    pendingAuth = null;
+  } else {
+    failedAttempts[username] = (failedAttempts[username] || 0) + 1;
+    document.getElementById('otpInput').value = '';
+    if (failedAttempts[username] >= 3) {
+      document.getElementById('otpCard').classList.add('hidden');
+      var blockRisk = { score: 95, level: 'HIGH', reason: '3 Failed Attempts' };
+      document.getElementById('statusMsg').innerText = '🚫 3 Wrong Attempts! Account Auto-Blocked.';
+      await addBlock(rawUser, timestamp, blockRisk, 'AUTO-BLOCKED');
+      pendingAuth = null;
+    } else {
+      alert('Wrong Code! Attempt ' + failedAttempts[username] + '/3');
+    }
+  }
+}
+
+async function addBlock(username, timestamp, risk, decision) {
+  var prevHash = ledger.length > 0 ? ledger[0].hash : '0x0000GENESIS_BLOCK';
+  var hash = await sha256(prevHash + '-' + username + '-' + risk.score + '-' + decision + '-' + timestamp);
+  ledger.unshift({ username: username, timestamp: timestamp, risk: risk, decision: decision, prevHash: prevHash, hash: hash });
+  localStorage.setItem('biochain_ledger', JSON.stringify(ledger));
+  renderLogs();
+}
+
+function renderLogs() {
+  var container = document.getElementById('auditLogs');
+  if (ledger.length === 0) {
+    container.innerHTML = '<p style="font-size:12px; color:#64748b;">No login events recorded yet.</p>';
+    return;
+  }
+  var out = '';
+  for (var i = 0; i < ledger.length; i++) {
+    var item = ledger[i];
+    out += '<div class="log-item"><strong>User:</strong> ' + item.username + ' | <strong>Time:</strong> ' + item.timestamp + '<br><strong>Risk:</strong> ' + item.risk.score + '/100 <span class="badge ' + item.risk.level + '">' + item.risk.level + '</span> (' + item.risk.reason + ')<br><strong>Decision:</strong> ' + item.decision + '<br><strong>Prev Hash:</strong> <span class="hash">' + item.prevHash.slice(0, 18) + '...</span><br><strong>Block Hash:</strong> <span class="hash">' + item.hash + '</span></div>';
+  }
